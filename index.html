@@ -500,6 +500,7 @@ ul.lst li{margin-bottom:6px}
     <div class="io">
       <div><label class="f">当前期间</label><select id="wz-period">
         <option value="q">季度末评估</option>
+        <option value="l">轻量估值修整</option>
         <option value="y">年末复盘</option>
       </select></div>
       <div><label class="f">评估日期</label><input type="date" id="wz-date"></div>
@@ -529,6 +530,22 @@ ul.lst li{margin-bottom:6px}
         <b>导出 TXT</b>：把报告文本下载为本地 .txt 文件；
         <b>清空本季记录</b>：仅清空当前向导的填写，历史评估记录不受影响。
       </p>
+    </div>
+  </div>
+
+  <div id="panel-l" style="display:none">
+    <div class="card">
+      <h2>轻量估值修整</h2>
+      <p class="sub">逐标的填写当前市值与估值档位，按季度同一套口径（目标权益 → 缺口 → 剩余建仓月 → 估值系数）测算定投额度。只修整定投启停与额度，不做止盈卖出、再平衡或现金池调拨；季度正式评估以季度测算为准统一校准。</p>
+      <div id="l-light-summary"></div>
+      <div id="l-light-body"></div>
+      <div class="io" style="margin-top:12px">
+        <div><label class="f">备注</label><input type="text" id="l-light-note" placeholder="例如：红利深度低估，加大定投；成长偏高，暂停补缺口"></div>
+      </div>
+      <div class="rowbtns">
+        <button class="btn" id="l-light-save">存入评估记录</button>
+      </div>
+      <p class="sub" style="margin-top:8px;line-height:1.8">保存后逐标的写入「评估记录」页的轻量修整记录，可在该页查看详情或删除；不影响当季季度评估快照，也不进入收益序列与年度复盘。</p>
     </div>
   </div>
 
@@ -966,15 +983,42 @@ ul.lst li{margin-bottom:6px}
   </div>
 
   <details class="card" style="margin-top:16px">
-    <summary style="cursor:pointer;font-weight:600">手工补录单条（用于没有走向导的旧记录，仅填总资产与权益即可）</summary>
+    <summary style="cursor:pointer;font-weight:600">手工补录单条（季度评估 / 轻量估值修整）</summary>
     <div class="io" style="margin-top:14px">
+      <div><label class="f">记录类型</label>
+        <select id="r-type">
+          <option value="quarter">季度评估</option>
+          <option value="light">轻量估值修整</option>
+        </select>
+      </div>
       <div><label class="f">评估日期</label><input type="date" id="r-date"></div>
-      <div><label class="f">总资产（元）</label><input type="text" inputmode="numeric" class="money" id="r-total" placeholder="3,000,000"></div>
-      <div><label class="f">权益市值（元）</label><input type="text" inputmode="numeric" class="money" id="r-eq" placeholder="900,000"></div>
     </div>
+
+    <div id="r-quarter-fields">
+      <div class="io" style="margin-top:12px">
+        <div><label class="f">总资产（元）</label><input type="text" inputmode="numeric" class="money" id="r-total" placeholder="3,000,000"></div>
+        <div><label class="f">权益市值（元）</label><input type="text" inputmode="numeric" class="money" id="r-eq" placeholder="900,000"></div>
+      </div>
+      <div class="io" style="margin-top:12px">
+        <div><label class="f">生活费池余额（元）</label><input type="text" inputmode="numeric" class="money" id="r-pool" placeholder="48,000"></div>
+        <div><label class="f">本季定投预算（元）</label><input type="text" inputmode="numeric" class="money" id="r-budget" placeholder="60,000"></div>
+      </div>
+    </div>
+
+    <div id="r-light-fields" style="display:none">
+      <div class="io" style="margin-top:12px">
+        <div><label class="f">标的</label><select id="r-light-code"></select></div>
+        <div><label class="f">估值档位</label><select id="r-light-lv"></select></div>
+      </div>
+      <div class="io" style="margin-top:12px">
+        <div><label class="f">定投系数</label><div class="ro" id="r-light-coef">—</div></div>
+        <div><label class="f">建议动作</label><div class="ro" id="r-light-action">—</div></div>
+        <div><label class="f">本季定投额度（元，可留空）</label><input type="text" inputmode="numeric" class="money" id="r-light-quota" placeholder="沿季度计划额度"></div>
+      </div>
+      <div class="note" style="margin-top:8px">轻量修整只调整单标的定投启停与额度，不做止盈卖出、再平衡或现金池调拨；季度正式评估以季度测算为准统一校准。</div>
+    </div>
+
     <div class="io" style="margin-top:12px">
-      <div><label class="f">生活费池余额（元）</label><input type="text" inputmode="numeric" class="money" id="r-pool" placeholder="48,000"></div>
-      <div><label class="f">本季定投预算（元）</label><input type="text" inputmode="numeric" class="money" id="r-budget" placeholder="60,000"></div>
       <div><label class="f">备注</label><input type="text" id="r-note" placeholder="例如：红利深度低估，科创50 偏高"></div>
     </div>
     <div class="rowbtns">
@@ -2071,6 +2115,95 @@ function renderWizard(){
   paintWizBar();
 }
 
+/* ============ 轻量估值修整（逐标的测算表） ============ */
+function renderLightPanel(){
+  var wz = wzState();
+  var plan = computeWizardPlan(wz);
+  var summary = document.getElementById('l-light-summary');
+  var body = document.getElementById('l-light-body');
+  if(!body) return;
+  if(!plan.ready){
+    summary.innerHTML = '';
+    body.innerHTML = '<div class="note">'+esc(plan.reason)+'</div>';
+    return;
+  }
+  var meta = getMeta();
+  summary.innerHTML =
+    '<div class="grid c3" style="margin-bottom:14px">'+
+    '<div class="kpi"><div class="k">总资产</div><div class="v">'+fmtYuan(plan.total)+'</div></div>'+
+    '<div class="kpi"><div class="k">目标权益（中枢 '+meta.eqMid+'%）</div><div class="v">'+fmtYuan(plan.Etarget)+'</div></div>'+
+    '<div class="kpi"><div class="k">本季定投预算</div><div class="v">'+fmtYuan(plan.Sq)+'</div><div class="n">每期 '+fmtYuan(plan.biweekly)+' 元</div></div>'+
+    '</div>';
+  var eqRows = plan.rows.map(function(r){
+    var opts = Object.keys(LEVEL_MAP).map(function(k){
+      return '<option value="'+k+'"'+(k===r.lv?' selected':'')+'>'+LEVEL_MAP[k].label+'</option>';
+    }).join('');
+    var stTag = r.build.started
+      ? (r.build.remain>0.05 ? '<span class="tag lgreen">建仓中 · 剩 '+r.build.remain.toFixed(1)+' 月</span>' : '<span class="tag gray">建仓完成</span>')
+      : '<span class="tag gray">未启动</span>';
+    return '<tr>'+
+      '<td><a class="idxlink" href="'+esc(r.idxUrl)+'" target="_blank" rel="noopener">'+esc(r.idxName)+'</a><br><small>'+r.code+' · '+stTag+'</small></td>'+
+      '<td class="num"><input type="text" inputmode="numeric" class="money" data-lcur="'+r.code+'" value="'+moneyFmt(r.cur)+'" style="text-align:right"></td>'+
+      '<td><select data-lwv="'+r.code+'">'+opts+'</select></td>'+
+      '<td class="num">'+r.coef+'</td>'+
+      '<td><span class="tag '+r.tag+'">'+esc(r.action)+'</span></td>'+
+      '<td class="num"><input type="text" inputmode="numeric" class="money" data-lquota="'+r.code+'" value="'+(r.qYuan>0?moneyFmt(r.qYuan):'')+'" style="text-align:right"></td>'+
+      '<td class="num">'+(r.perDrop>0?fmtYuan(r.perDrop):'—')+'</td>'+
+    '</tr>';
+  }).join('');
+  var fixedRows =
+    '<tr class="fixedrow"><td>南方中债 0-2 年国开行债券指数 A（利率债）<br><small>009615 · 固收底仓</small></td>'+
+    '<td class="num"><input type="text" inputmode="numeric" class="money" data-lcur="009615" value="'+moneyFmt((wz.cur&&wz.cur['009615'])||'')+'" style="text-align:right"></td>'+
+    '<td><span class="na">不参与估值</span></td><td class="num">—</td><td><span class="tag gray">固收底仓</span></td>'+
+    '<td class="num">—</td><td class="num">—</td></tr>'+
+    '<tr class="fixedrow"><td>货币基金（生活费池 / 定投池备用现金）<br><small>不固定代码</small></td>'+
+    '<td class="num"><input type="text" inputmode="numeric" class="money" data-lcur="CASH" value="'+moneyFmt((wz.cur&&wz.cur['CASH'])||'')+'" style="text-align:right"></td>'+
+    '<td><span class="na">不参与估值</span></td><td class="num">—</td><td><span class="tag gray">现金池</span></td>'+
+    '<td class="num">—</td><td class="num">—</td></tr>';
+  body.innerHTML =
+    '<div class="tw"><table><thead><tr><th>标的</th><th class="num" style="width:15%">当前市值（元）</th><th style="width:18%">估值档位</th><th class="num" style="width:8%">系数</th><th style="width:18%">动作</th><th class="num" style="width:15%">建议额度（元）</th><th class="num" style="width:12%">每期扣款</th></tr></thead><tbody>'+
+    eqRows+fixedRows+'</tbody></table></div>'+
+    plan.alerts.map(function(a){ return '<div class="note warn">'+esc(a)+'</div>'; }).join('');
+  body.querySelectorAll('[data-lcur]').forEach(function(el){
+    el.addEventListener('input', function(){
+      var w = wzState(); w.cur = w.cur||{}; w.cur[el.dataset.lcur] = el.value; storeSet(WIZ_KEY, w);
+    });
+    el.addEventListener('change', function(){ renderLightPanel(); });
+  });
+  body.querySelectorAll('[data-lwv]').forEach(function(sel){
+    sel.addEventListener('change', function(){
+      var w = wzState(); w.vals[sel.dataset.lwv] = sel.value; storeSet(WIZ_KEY, w);
+      ensureBuildStart(sel.dataset.lwv, sel.value);
+      renderLightPanel();
+    });
+  });
+}
+function saveLightRecords(){
+  var wz = wzState();
+  var plan = computeWizardPlan(wz);
+  if(!plan.ready){ alert(plan.reason); return; }
+  var arr = getRecs();
+  var note = document.getElementById('l-light-note').value || '';
+  var saved = 0;
+  plan.rows.forEach(function(r){
+    var qEl = document.querySelector('[data-lquota="'+r.code+'"]');
+    var quota = qEl ? moneyNum(qEl.value) : r.qYuan;
+    if(isNaN(quota)) quota = 0;
+    var perDrop = quota>0 ? Math.round(quota/plan.drops) : 0;
+    arr.push({
+      date: wz.date || new Date().toISOString().slice(0,10), rtype:'light',
+      code: r.code, name: r.idxName, mv: r.cur, lv: r.lv, lvLabel: r.lvLabel,
+      coef: r.coef, action: r.action, quota: Math.round(quota), perDrop: perDrop,
+      build: {started: r.build.started, start: r.build.start, remain: Math.round(r.build.remain*10)/10, state: r.build.state},
+      note: note
+    });
+    saved++;
+  });
+  persistRecs(arr); renderRecs();
+  document.getElementById('l-light-note').value = '';
+  alert('已存入 '+saved+' 只标的的轻量修整记录。');
+}
+
 function monthsOf(wz){
   var meta = getMeta();
   var amt = moneyNum(wz.pool);
@@ -2412,6 +2545,27 @@ function persistRecs(arr){ storeSet(isDebug()?MOCK_KEY:REC_KEY, arr); }
 function recPlanBuy(r){ return (r.buys||[]).reduce(function(a,x){ return a+(+x.qYuan||0); },0); }
 function recPlanSell(r){ return (r.sells||[]).reduce(function(a,x){ return a+(+x.amount||0); },0); }
 function detailHtml(r){
+  if(r.rtype==='light'){
+    var lvMeta = LEVEL_MAP[r.lv||'undef']||LEVEL_MAP.undef;
+    var b = r.build||{};
+    var bInfo = b.started ? (esc(b.state||''))+'（起 '+esc(b.start||'—')+'，剩余 '+(b.remain!=null?b.remain:'—')+' 个月）' : '未启动';
+    var quotaCell = (r.quota!=null && r.quota!=='') ? fmtYuan(moneyNum(r.quota)) : '沿季度计划额度';
+    var mvCell = (r.mv!=null && r.mv!=='') ? fmtYuan(moneyNum(r.mv)) : '—';
+    var perDropCell = (r.perDrop!=null && r.perDrop>0) ? fmtYuan(r.perDrop) : '—';
+    return '<div style="padding:16px">'+
+      '<div class="kpi"><div class="k">记录类型</div><div class="v">轻量估值修整</div></div>'+
+      '<div class="kpi"><div class="k">标的</div><div class="v">'+esc(r.name||'—')+'</div><div class="n">'+esc(r.code||'—')+'</div></div>'+
+      '<div class="kpi"><div class="k">当前市值</div><div class="v">'+mvCell+'</div></div>'+
+      '<div class="kpi"><div class="k">估值档位</div><div class="v"><span class="tag '+lvMeta.tag+'">'+esc(r.lvLabel||lvMeta.label)+'</span></div></div>'+
+      '<div class="kpi"><div class="k">定投系数</div><div class="v">'+(r.coef!=null&&r.coef!=='—'?('×'+r.coef):'—')+'</div></div>'+
+      '<div class="kpi"><div class="k">建议动作</div><div class="v">'+esc(r.action||'—')+'</div></div>'+
+      '<div class="kpi"><div class="k">建仓进度</div><div class="v">'+bInfo+'</div></div>'+
+      '<div class="kpi"><div class="k">本季定投额度</div><div class="v">'+quotaCell+'</div><div class="n">每期 '+perDropCell+' 元</div></div>'+
+      '<div style="font-weight:600;margin:16px 0 6px">备注</div>'+
+      '<pre style="margin:0;padding:12px;background:#fff;border:1px solid var(--line,#e6e9ee);border-radius:8px;white-space:pre-wrap;font-size:13px;line-height:1.7">'+esc(r.note||'（无）')+'</pre>'+
+      '<div class="note" style="margin-top:10px">轻量修整只调整单标的定投启停与额度，不触发止盈卖出、再平衡或现金池调拨；季度正式评估以季度测算为准统一校准。</div>'+
+    '</div>';
+  }
   var total = +r.total||0;
   var eq = +r.eq||0, bond = +r.bond||0, cash = +r.cash||0;
   var eqRatio = total>0 ? (eq/total*100) : 0;
@@ -2468,35 +2622,103 @@ function detailHtml(r){
     '<pre style="margin:0;padding:12px;background:#fff;border:1px solid var(--line,#e6e9ee);border-radius:8px;white-space:pre-wrap;font-size:13px;line-height:1.7">'+esc(r.note||'（无）')+'</pre>'+
   '</div>';
 }
+
+/* ============ 轻量估值修整 ============ */
+function lightFundList(){
+  var out = tickerFunds().slice();
+  out.push({code:'009615', name:'南方中债 0-2 年国开行债券指数 A', idxName:'国开债'});
+  return out;
+}
+function lightFillSelects(prefix){
+  prefix = prefix || 'r-light';
+  var codeSel = document.getElementById(prefix+'-code');
+  var lvSel = document.getElementById(prefix+'-lv');
+  if(!codeSel || !lvSel) return;
+  codeSel.innerHTML = lightFundList().map(function(f){
+    return '<option value="'+f.code+'">'+esc(f.idxName||f.name)+' · '+f.code+'</option>';
+  }).join('');
+  lvSel.innerHTML = Object.keys(LEVEL_MAP).filter(function(k){ return k!=='undef'; }).map(function(k){
+    return '<option value="'+k+'">'+LEVEL_MAP[k].label+'</option>';
+  }).join('');
+  refreshLightPreview(prefix);
+}
+function refreshLightPreview(prefix){
+  prefix = prefix || 'r-light';
+  var codeSel = document.getElementById(prefix+'-code'), lvSel = document.getElementById(prefix+'-lv');
+  if(!codeSel || !lvSel) return;
+  var lv = normLv(lvSel.value);
+  var m = LEVEL_MAP[lv] || LEVEL_MAP.undef;
+  var coefEl = document.getElementById(prefix+'-coef');
+  var actEl = document.getElementById(prefix+'-action');
+  if(coefEl) coefEl.textContent = m.coef==='—' ? '—' : '×'+m.coef;
+  if(actEl) actEl.textContent = m.action;
+}
+function buildLightRecord(prefix, date){
+  var codeSel = document.getElementById(prefix+'-code');
+  var lvSel = document.getElementById(prefix+'-lv');
+  var code = codeSel.value;
+  var lv = normLv(lvSel.value);
+  var fund = lightFundList().find(function(f){ return f.code===code; }) || {};
+  var m = LEVEL_MAP[lv] || LEVEL_MAP.undef;
+  var quota = moneyNum(document.getElementById(prefix+'-quota').value);
+  var bi = buildInfo(code, getMeta());
+  return {
+    date: date || new Date().toISOString().slice(0,10), rtype:'light', code: code,
+    name: fund.idxName||fund.name||code,
+    lv: lv, lvLabel: m.label, coef: m.coef, action: m.action,
+    quota: quota||'',
+    build: {started: bi.started, start: bi.start, remain: Math.round(bi.remain*10)/10, state: bi.state},
+    note: document.getElementById(prefix+'-note').value || ''
+  };
+}
+function switchRecType(){
+  var t = document.getElementById('r-type').value;
+  document.getElementById('r-quarter-fields').style.display = t==='quarter' ? '' : 'none';
+  document.getElementById('r-light-fields').style.display = t==='light' ? '' : 'none';
+}
 function renderRecs(){
   var body = document.querySelector('#tbl-rec tbody');
-  var list = getRecs();
-  if(!list.length){
+  var list = getRecs();  if(!list.length){
     body.innerHTML = '<tr><td colspan="12" style="text-align:center;color:var(--muted);padding:22px">还没有记录。每次季度评估后点「存入评估记录」。</td></tr>';
     return;
   }
   body.innerHTML = '';
   list.slice().reverse().forEach(function(r, idx){
     var realIdx = list.length - 1 - idx;
+    var isLight = r.rtype==='light';
     var total = +r.total||0, eq = +r.eq||0;
     var eqRatio = total>0 ? (eq/total*100) : 0;
     var buy = recPlanBuy(r), sell = recPlanSell(r);
     var poolCell = (r.pool!=='' && r.pool!=null) ? fmtYuan(moneyNum(r.pool)) : '—';
     var budgetCell = (r.budget!=null && r.budget!=='') ? fmtYuan(moneyNum(r.budget)) : '—';
     var tr = document.createElement('tr');
-    tr.innerHTML =
-      '<td><small>'+esc(qLabel(r.date))+'</small><br><small>'+esc(r.date||'—')+'</small></td>'+
-      '<td class="num">'+fmtYuan(total)+'</td>'+
-      '<td class="num">'+fmtYuan(eq)+'</td>'+
-      '<td class="num"><span class="tag '+(eqRatio>75?'amber':(eqRatio<65?'gold':'green'))+'">'+eqRatio.toFixed(1)+'%</span></td>'+
-      '<td class="num">'+fmtYuan(+r.bond||0)+'</td>'+
-      '<td class="num">'+fmtYuan(+r.cash||0)+'</td>'+
-      '<td class="num">'+poolCell+'</td>'+
-      '<td class="num">'+budgetCell+'</td>'+
-      '<td class="num">'+(buy?fmtYuan(buy):'—')+'</td>'+
-      '<td class="num">'+(sell?fmtYuan(sell):'—')+'</td>'+
-      '<td class="num">'+fmtYuan(buy-sell)+'</td>'+
-      '<td><button class="btn ghost sm" data-r-detail="'+realIdx+'">详情</button> <button class="btn ghost sm" data-r="'+realIdx+'">删</button></td>';
+    if(isLight){
+      var lvTag = '<span class="tag '+(LEVEL_MAP[r.lv]||LEVEL_MAP.undef).tag+'">'+esc(r.lvLabel||'—')+'</span>';
+      var quotaCell = (r.quota!=null && r.quota!=='') ? fmtYuan(moneyNum(r.quota)) : '—';
+      tr.innerHTML =
+        '<td><small>'+esc(qLabel(r.date))+'</small><br><small>'+esc(r.date||'—')+'</small><br><span class="tag gray">轻量修整</span></td>'+
+        '<td>'+esc(r.name||r.code||'—')+'</td>'+
+        '<td>'+lvTag+'</td>'+
+        '<td class="num">'+(r.coef!=null&&r.coef!=='—'?('×'+r.coef):'—')+'</td>'+
+        '<td class="num">—</td><td class="num">—</td><td class="num">—</td>'+
+        '<td class="num">'+quotaCell+'</td>'+
+        '<td class="num">—</td><td class="num">—</td><td class="num">—</td>'+
+        '<td><button class="btn ghost sm" data-r-detail="'+realIdx+'">详情</button> <button class="btn ghost sm" data-r="'+realIdx+'">删</button></td>';
+    } else {
+      tr.innerHTML =
+        '<td><small>'+esc(qLabel(r.date))+'</small><br><small>'+esc(r.date||'—')+'</small></td>'+
+        '<td class="num">'+fmtYuan(total)+'</td>'+
+        '<td class="num">'+fmtYuan(eq)+'</td>'+
+        '<td class="num"><span class="tag '+(eqRatio>75?'amber':(eqRatio<65?'gold':'green'))+'">'+eqRatio.toFixed(1)+'%</span></td>'+
+        '<td class="num">'+fmtYuan(+r.bond||0)+'</td>'+
+        '<td class="num">'+fmtYuan(+r.cash||0)+'</td>'+
+        '<td class="num">'+poolCell+'</td>'+
+        '<td class="num">'+budgetCell+'</td>'+
+        '<td class="num">'+(buy?fmtYuan(buy):'—')+'</td>'+
+        '<td class="num">'+(sell?fmtYuan(sell):'—')+'</td>'+
+        '<td class="num">'+fmtYuan(buy-sell)+'</td>'+
+        '<td><button class="btn ghost sm" data-r-detail="'+realIdx+'">详情</button> <button class="btn ghost sm" data-r="'+realIdx+'">删</button></td>';
+    }
     var dr = document.createElement('tr');
     dr.className = 'rec-detail';
     dr.style.display = 'none';
@@ -2520,24 +2742,38 @@ function renderRecs(){
 }
 document.getElementById('btn-addrec').addEventListener('click', function(){
   var d = document.getElementById('r-date').value || new Date().toISOString().slice(0,10);
-  var total = moneyNum(document.getElementById('r-total').value);
-  var eq = moneyNum(document.getElementById('r-eq').value);
-  if(!(total > 0)){ alert('请填写总资产（元）'); return; }
-  if(isNaN(eq)) eq = 0;
+  var type = document.getElementById('r-type').value;
+  var note = document.getElementById('r-note').value || '';
   var arr = getRecs();
-  arr.push({
-    date: d, total: total, eq: eq,
-    pool: moneyNum(document.getElementById('r-pool').value) || '',
-    budget: moneyNum(document.getElementById('r-budget').value) || '',
-    note: document.getElementById('r-note').value || ''
-  });
-  persistRecs(arr); renderRecs();
-  ['r-total','r-eq','r-pool','r-budget','r-note'].forEach(function(id){ document.getElementById(id).value=''; });
+  if(type === 'light'){
+    var rec = buildLightRecord('r-light', d);
+    rec.note = note;
+    arr.push(rec);
+    persistRecs(arr); renderRecs();
+    document.getElementById('r-light-quota').value = '';
+    document.getElementById('r-note').value = '';
+  } else {
+    var total = moneyNum(document.getElementById('r-total').value);
+    var eq = moneyNum(document.getElementById('r-eq').value);
+    if(!(total > 0)){ alert('请填写总资产（元）'); return; }
+    if(isNaN(eq)) eq = 0;
+    arr.push({
+      date: d, total: total, eq: eq,
+      pool: moneyNum(document.getElementById('r-pool').value) || '',
+      budget: moneyNum(document.getElementById('r-budget').value) || '',
+      note: note
+    });
+    persistRecs(arr); renderRecs();
+    ['r-total','r-eq','r-pool','r-budget','r-note'].forEach(function(id){ document.getElementById(id).value=''; });
+  }
 });
 document.getElementById('btn-clear').addEventListener('click', function(){
   if(confirm('确定清空全部评估记录？此操作不可撤销。')){ persistRecs([]); renderRecs(); }
 });
 document.getElementById('btn-export').addEventListener('click', function(){ exportLongCsv(); });
+document.getElementById('r-type').addEventListener('change', switchRecType);
+document.getElementById('r-light-code').addEventListener('change', refreshLightPreview);
+document.getElementById('r-light-lv').addEventListener('change', refreshLightPreview);
 
 /* ============ 收益复盘 ============ */
 function qLabel(dateStr){
@@ -2564,7 +2800,7 @@ function recPlan(r, code, kind){
 }
 /* 全部由相邻两期快照反推：不做任何买卖流水记录 */
 function perfSeries(){
-  var all = getRecs();
+  var all = getRecs().filter(function(r){ return r.rtype!=='light'; });
   var order = all.map(function(r,i){ return i; }).sort(function(a,b){
     return String(all[a].date||'').localeCompare(String(all[b].date||''));
   });
@@ -2744,7 +2980,7 @@ var annualState = { byYear: {} };
 
 function yearOf(r){ return String(r.date || '').slice(0, 4); }
 function annualRecs(year){
-  return getRecs().filter(function(r){ return yearOf(r) === year; })
+  return getRecs().filter(function(r){ return r.rtype!=='light'; }).filter(function(r){ return yearOf(r) === year; })
     .sort(function(a,b){ return String(a.date).localeCompare(String(b.date)); });
 }
 function annualLevelCounts(recs){
@@ -3132,14 +3368,17 @@ document.getElementById('annual-copy').addEventListener('click', annualCopy);
 
 /* ============ 向导接线 ============ */
 document.getElementById('wz-period').addEventListener('change', function(){
-  var q = this.value === 'q';
-  document.getElementById('panel-q').style.display = q ? '' : 'none';
-  document.getElementById('panel-y').style.display = q ? 'none' : '';
-  if(!q) renderAnnual();
+  var v = this.value;
+  document.getElementById('panel-q').style.display = v==='q' ? '' : 'none';
+  document.getElementById('panel-l').style.display = v==='l' ? '' : 'none';
+  document.getElementById('panel-y').style.display = v==='y' ? '' : 'none';
+  if(v==='l') renderLightPanel();
+  if(v==='y') renderAnnual();
 });
 document.getElementById('wz-date').addEventListener('change', function(){
   var w = wzState(); w.date = this.value; storeSet(WIZ_KEY, w);
 });
+document.getElementById('l-light-save').addEventListener('click', saveLightRecords);
 document.getElementById('wz-gen').addEventListener('click', function(){
   document.getElementById('wz-report').value = buildReport();
 });
@@ -3192,6 +3431,7 @@ renderWizard();
 renderModeUI();
 renderRecs();
 renderAnnual();
+lightFillSelects();
 (function(){
   var wz = wzState();
   document.getElementById('wz-date').value = wz.date || new Date().toISOString().slice(0,10);
