@@ -41,6 +41,9 @@ a{color:inherit;text-decoration:none}
 nav{
   max-width:1180px;margin:16px auto 0;display:flex;gap:4px;flex-wrap:wrap;
 }
+nav.scroll{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+nav.scroll::-webkit-scrollbar{display:none}
+nav.scroll a{flex:0 0 auto}
 nav a{
   padding:10px 16px;font-size:13.5px;color:#b9cbdb;border-radius:10px 10px 0 0;
   cursor:pointer;transition:.15s;white-space:nowrap;
@@ -77,13 +80,14 @@ h3.sec:first-child{margin-top:0}
 .kpi .n{font-size:12px;color:var(--muted);margin-top:2px}
 
 /* ---------- 表格 ---------- */
-.tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.tw{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
 table{width:100%;border-collapse:collapse;font-size:13.5px}
-th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
-th{
-  background:#f7f9fc;color:var(--ink-2);font-weight:600;font-size:12.5px;
-  letter-spacing:.3px;white-space:nowrap;border-bottom:1px solid #dde4ec;
-}
+.tw table{min-width:680px;table-layout:fixed}
+.tw th:first-child,.tw td:first-child{min-width:120px;width:28%}
+.tw select,.tw input,.tw textarea{max-width:100%}
+input[data-wcur]{width:150px}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top;word-break:break-word}
+th{white-space:nowrap}
 tbody tr:hover{background:#fafbfd}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 td small{color:var(--muted);font-size:12px}
@@ -122,8 +126,6 @@ a.idxlink:hover{color:#2c6349;border-bottom-color:#2c6349}
 .btn.ghost:hover{background:#f5f8fc}
 .btn.sm{padding:5px 12px;font-size:12.5px}
 
-/* ---------- 计算器 ---------- */
-.calchead{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:6px}
 .rowbtns{display:flex;gap:8px;margin:14px 0 6px;flex-wrap:wrap}
 .io{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 .result{
@@ -147,7 +149,7 @@ a.idxlink:hover{color:#2c6349;border-bottom-color:#2c6349}
 .q4-review{font-size:12.5px;color:var(--muted);display:inline-flex;gap:6px;align-items:center;white-space:nowrap;cursor:pointer}
 .q4-review input{width:15px;height:15px;accent-color:#1f3a5f;cursor:pointer}
 #tbl-perf td,#tbl-perf th,#tbl-perf-detail td,#tbl-perf-detail th{white-space:nowrap}
-.ck .t{font-size:13.5px;flex:1}
+.ck .t{font-size:13.5px;flex:1;min-width:0}
 .ck .t b{font-weight:600}
 .ck .d{font-size:12.5px;color:var(--muted);margin-top:1px}
 .ck.done .t b{text-decoration:line-through;color:#9aa8b8}
@@ -192,14 +194,36 @@ ul.lst li{margin-bottom:6px}
 @media (max-width:900px){
   main{padding:18px 14px 60px}
   .topbar{padding:18px 14px 0}
+  nav{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  nav::-webkit-scrollbar{display:none}
+  nav a{flex:0 0 auto}
   .grid.c4,.grid.c3,.grid.c2{grid-template-columns:1fr 1fr}
-  .calchead{grid-template-columns:1fr 1fr}
   .io{grid-template-columns:1fr}
   .result{grid-template-columns:1fr 1fr}
   .brand h1{font-size:16.5px}
+  .card{padding:18px 16px}
 }
 @media (max-width:560px){
-  .grid.c4,.grid.c3,.grid.c2,.calchead{grid-template-columns:1fr}
+  .grid.c4,.grid.c3,.grid.c2,.result{grid-template-columns:1fr}
+  main{padding:14px 12px 56px}
+  .card{padding:16px 14px;border-radius:14px}
+  .brand{gap:10px}
+  .logo{width:38px;height:38px;flex:0 0 38px;font-size:17px}
+  .brand h1{font-size:15.5px}
+  .brand p{font-size:11.5px}
+  .sub{font-size:12.5px}
+  .tw table{min-width:620px}
+  .tw th:first-child,.tw td:first-child{min-width:110px}
+  .tw th{white-space:normal}
+  input[data-wcur]{width:100%;min-width:100px}
+  .datapack{padding:12px 13px}
+  .datapack .dp-head{flex-direction:column;align-items:flex-start}
+  .datapack .dp-actions{width:100%}
+  .datapack .dp-state{margin-right:auto}
+  .rowbtns .btn{flex:1 1 auto;justify-content:center}
+  input[type=number],input[type=text],input[type=date],select,textarea{font-size:16px}
+  .ck{gap:9px}
+  .ck .t{font-size:13px}
 }
 </style>
 </head>
@@ -217,7 +241,6 @@ ul.lst li{margin-bottom:6px}
     <a data-view="overview">总览</a>
     <a data-view="flow">执行流程图</a>
     <a data-view="checklist">执行清单</a>
-    <a data-view="calc">定投计算器</a>
     <a data-view="tickers">标的清单</a>
     <a data-view="rules">设置和说明</a>
     <a data-view="records">评估记录</a>
@@ -552,100 +575,6 @@ ul.lst li{margin-bottom:6px}
   </div>
 </section>
 
-<!-- ================= 视图：定投计算器 ================= -->
-<section class="view" id="view-calc">
-  <div class="card">
-    <h2>第一步 · 账户与周期参数</h2>
-    <p class="sub">金额单位统一为「元」。权益目标按总资产 × 70% 自动计算。</p>
-    <div class="io">
-      <div><label class="f">总资产（元）</label><input type="text" inputmode="numeric" class="money" id="in-total" value="3,000,000"></div>
-      <div><label class="f">当前权益市值（元，自动汇总）</label><input type="text" id="in-eq" value="0" readonly></div>
-      <div><label class="f">定投月份（建仓周期 T，月）</label><input type="number" id="in-t" value="36" step="1" min="1"></div>
-    </div>
-    <div class="io" style="margin-top:12px">
-      <div><label class="f">月度基础定投人工上限（元，可留空）</label><input type="text" inputmode="numeric" class="money" id="in-cap" placeholder="例如 25,000"></div>
-      <div><label class="f">本季度定投池可用资金（元，可留空）</label><input type="text" inputmode="numeric" class="money" id="in-pool" placeholder="例如 80,000"></div>
-      <div><label class="f">当前成长板块（创业板+科创）市值（元）</label><input type="text" inputmode="numeric" class="money" id="in-growth" value="0"></div>
-    </div>
-    <div class="note">这里的定投月份只作为<b>未启动建仓</b>标的的默认周期；已经开始建仓的标的，按「设置和说明 → 逐标的建仓周期」里各自的起始日和周期计算剩余月份，不会被按满 36 个月重新摊分。</div>
-  </div>
-
-  <div class="card">
-    <h2>第二步 · 各标的估值档位</h2>
-    <p class="sub">目标占比填权益内部占比，合计应为 100%。档位按季度末读取的近 5 年 PE-TTM 百分位选择。</p>
-    <div class="tw">
-      <table id="tbl-input">
-        <thead>
-          <tr>
-            <th style="width:24%">标的名称</th>
-            <th class="num" style="width:15%">目标占比 %</th>
-            <th class="num" style="width:17%">当前市值（元）</th>
-            <th style="width:26%">估值档位</th>
-            <th class="num" style="width:10%">成长</th>
-            <th style="width:8%"></th>
-          </tr>
-        </thead>
-        <tbody></tbody>
-      </table>
-    </div>
-    <div class="rowbtns">
-      <button class="btn ghost sm" id="btn-add">+ 增加标的</button>
-      <button class="btn sm" id="btn-calc">开始计算</button>
-      <span id="psum" style="align-self:center;font-size:12.5px;color:var(--muted)"></span>
-    </div>
-  </div>
-
-  <div class="card">
-    <h2>第三步 · 本季度定投计划</h2>
-    <p class="sub">逐标的独立建仓：每只标的用「自身缺口 ÷ 自身剩余建仓月」计算，本季度内金额固定不变。</p>
-    <div class="result" id="summary">
-      <div><div class="k">权益目标市值</div><div class="v" id="o-target">–</div></div>
-      <div><div class="k">权益缺口</div><div class="v" id="o-gap">–</div></div>
-      <div><div class="k">季度月均投入</div><div class="v" id="o-bm">–</div></div>
-      <div><div class="k">本季度总预算 S_q</div><div class="v" id="o-sq">–</div></div>
-    </div>
-    <div class="tw" style="margin-top:16px">
-      <table id="tbl-out">
-        <thead>
-          <tr>
-            <th>标的</th>
-            <th class="num">目标占比</th>
-            <th>档位</th>
-            <th class="num">系数 Cᵢ</th>
-            <th class="num">剩余建仓月</th>
-            <th class="num">季度金额（元）</th>
-            <th class="num">双周扣款（元）</th>
-            <th>备注</th>
-          </tr>
-        </thead>
-        <tbody><tr><td colspan="8" style="text-align:center;color:var(--muted);padding:22px">点击「开始计算」生成计划</td></tr></tbody>
-      </table>
-    </div>
-    <div id="alerts"></div>
-    <div class="rowbtns">
-      <button class="btn" id="btn-save">保存本次评估到记录</button>
-      <button class="btn ghost" id="btn-reset-default">恢复默认标的</button>
-    </div>
-  </div>
-
-  <div class="card">
-    <h2>计算逻辑速查</h2>
-    <div class="tw">
-      <table>
-        <thead><tr><th style="width:38%">步骤</th><th>公式 / 规则</th></tr></thead>
-        <tbody>
-          <tr><td>权益目标市值</td><td>E_target = 总资产 × 权益中枢 70%</td></tr>
-          <tr><td>标的建仓计时</td><td>首次进入 &lt;50% 百分位（深度低估 / 低估 / 正常低估）当天自动记为起始日；Tᵢ 默认 36 个月，可逐只单设；Rᵢ = Tᵢ − 已流逝月份</td></tr>
-          <tr><td>标的缺口</td><td>Gapᵢ = E_target × Pᵢ − Vᵢ（当前市值）；小于 0 按 0 计</td></tr>
-          <tr><td>季度金额</td><td>Qᵢ = min( Gapᵢ ÷ Rᵢ × 3 × Cᵢ , Gapᵢ )；Rᵢ ≤ 0 时 Qᵢ = 0</td></tr>
-          <tr><td>资金约束</td><td>ΣQᵢ 超过定投池（货币基金）可用资金时，全部标的按同比例压缩</td></tr>
-          <tr><td>成长硬顶</td><td>科创 50 + 创业板指本季买入合计不得超过总资产 × 20%</td></tr>
-          <tr><td>双周金额</td><td>Biweeklyᵢ = Qᵢ ÷ 6（月投则 ÷ 3）</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
-</section>
 
 <!-- ================= 视图：标的清单 ================= -->
 <section class="view" id="view-tickers">
@@ -761,7 +690,7 @@ ul.lst li{margin-bottom:6px}
 
   <div class="card">
     <h2>基本元数据配置</h2>
-    <p class="sub">这里的参数是执行清单、定投计算器与判断规则的统一依据；默认值沿用此前讨论结论，改动后保存即可在本机浏览器生效。</p>
+    <p class="sub">这里的参数是执行清单与判断规则的统一依据；默认值沿用此前讨论结论，改动后保存即可在本机浏览器生效。</p>
     <div class="io">
       <div><label class="f">每月固定生活费（元）</label><input type="text" inputmode="numeric" class="money" id="m-living"></div>
       <div><label class="f">定投节奏</label><select id="m-cadence">
@@ -1446,7 +1375,6 @@ function initMetaUI(){
   document.getElementById('btn-meta-save').addEventListener('click', function(){
     var m = readMetaForm();
     saveMeta(m);
-    if(typeof rows !== 'undefined'){ rows = rowsFromMeta(); renderRows(); }
     renderBuildTable(getMeta());
     var ok = document.getElementById('m-saved');
     ok.textContent = '已保存 ✓'; setTimeout(function(){ ok.textContent=''; }, 1800);
@@ -1454,7 +1382,6 @@ function initMetaUI(){
   document.getElementById('btn-meta-reset').addEventListener('click', function(){
     saveMeta(JSON.parse(JSON.stringify(META_DEFAULTS)));
     fillMetaForm(getMeta());
-    if(typeof rows !== 'undefined'){ rows = rowsFromMeta(); renderRows(); }
   });
 }
 initMetaUI();
@@ -1579,93 +1506,12 @@ function go(view){
   if(view==='rules'){ renderBuildTable(); }
   if(view==='perf'){ renderPerf(); }
   if(view==='records'){ renderRecs(); }
-  if(view==='calc'){
-    var wz = wzState();
-    var bal = deriveBalance(wz);
-    var poolEl = document.getElementById('in-pool');
-    if(poolEl && !poolEl.value && bal.cash>0) poolEl.value = moneyFmt(Math.round(bal.cash));
-    var totalEl = document.getElementById('in-total');
-    if(totalEl && !totalEl.value && bal.total>0) totalEl.value = moneyFmt(Math.round(bal.total));
-    if(rows.every(function(r){ return !r.cur; })){ rows = rowsFromMeta(); renderRows(); }
-    var eqEl = document.getElementById('in-eq');
-    if(eqEl) eqEl.value = moneyFmt(Math.round(rows.reduce(function(a,r){ return a+moneyNum(r.cur); },0)));
-  }
   window.scrollTo({top:0,behavior:'instant'});
 }
 tabs.forEach(function(a){ a.addEventListener('click', function(){ location.hash = a.dataset.view; }); });
 window.addEventListener('hashchange', function(){ go((location.hash||'#overview').slice(1)); });
 
-/* ============ 定投计算器 ============ */
-var LEVELS = [
-  {v:'deep',      t:'深度低估（<20%）',    c:2.0},
-  {v:'low',       t:'低估（20-30%）',      c:1.5},
-  {v:'normalLow', t:'正常低估（30-50%）',  c:1.0},
-  {v:'normalHigh',t:'正常高估（50-70%）',  c:0.5},
-  {v:'high',      t:'偏高（70-85%）',      c:0},
-  {v:'over',      t:'高估（>85%）',        c:0}
-];
-function rowsFromMeta(){
-  var m = getMeta();
-  var w0 = wzState();                       // 沿用季度向导里最近一次填的市值与档位
-  return m.weights.map(function(w){
-    var cur = (w0.cur && w0.cur[w.code]) ? moneyNum(w0.cur[w.code]) : 0;
-    var lvl = normLv(w0.vals && w0.vals[w.code]);
-    return {code:w.code, name:w.name, p:w.p, cur:cur, lvl:lvl==='undef'?'normalLow':lvl, growth:!!GROWTH_CODES[w.code]};
-  });
-}
-var rows = rowsFromMeta();
-
-var tbody = document.querySelector('#tbl-input tbody');
-function renderRows(){
-  tbody.innerHTML = '';
-  rows.forEach(function(r, i){
-    var tr = document.createElement('tr');
-    tr.innerHTML =
-      '<td><input type="text" data-i="'+i+'" data-k="name" value="'+esc(r.name)+'"></td>'+
-      '<td><input type="number" data-i="'+i+'" data-k="p" value="'+r.p+'" step="1" min="0" max="100" style="text-align:right"></td>'+
-      '<td><input type="text" inputmode="numeric" class="money" data-i="'+i+'" data-k="cur" value="'+moneyFmt(r.cur)+'" style="text-align:right"></td>'+
-      '<td><select data-i="'+i+'" data-k="lvl">'+
-        LEVELS.map(function(l){ return '<option value="'+l.v+'"'+(l.v===r.lvl?' selected':'')+'>'+l.t+'</option>'; }).join('')+
-      '</select></td>'+
-      '<td style="text-align:center"><input type="checkbox" data-i="'+i+'" data-k="growth" '+(r.growth?'checked':'')+' style="width:16px;height:16px;accent-color:#1f3a5f"></td>'+
-      '<td><button class="btn ghost sm" data-del="'+i+'">删</button></td>';
-    tbody.appendChild(tr);
-  });
-  document.querySelectorAll('#tbl-input input, #tbl-input select').forEach(function(el){
-    el.addEventListener('input', function(){
-      var i = +el.dataset.i, k = el.dataset.k;
-      if(k==='growth') rows[i][k] = el.checked;
-      else if(k==='name'||k==='lvl') rows[i][k] = el.value;
-      else rows[i][k] = (k==='cur' ? moneyNum(el.value) : (parseFloat(el.value)||0));
-      updateSum();
-    });
-    el.addEventListener('change', function(){
-      var i = +el.dataset.i, k = el.dataset.k;
-      if(k==='growth') rows[i][k] = el.checked;
-      else if(k==='name'||k==='lvl') rows[i][k] = el.value;
-      else rows[i][k] = (k==='cur' ? moneyNum(el.value) : (parseFloat(el.value)||0));
-      updateSum();
-    });
-  });
-  document.querySelectorAll('[data-del]').forEach(function(b){
-    b.addEventListener('click', function(){ rows.splice(+b.dataset.del,1); renderRows(); updateSum(); });
-  });
-  updateSum();
-}
 function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-function updateSum(){
-  var s = rows.reduce(function(a,r){ return a + (parseFloat(r.p)||0); }, 0);
-  var el = document.getElementById('psum');
-  el.textContent = '目标占比合计：' + s.toFixed(0) + '%' + (Math.abs(s-100)>0.5 ? '（与 100% 不一致，请核对）' : '（已对齐）');
-  el.style.color = Math.abs(s-100)>0.5 ? '#b45309' : '#64748b';
-}
-document.getElementById('btn-add').addEventListener('click', function(){
-  rows.push({name:'新标的', p:0, cur:0, lvl:'normalLow', growth:false});
-  renderRows();
-});
-document.getElementById('btn-reset-default').addEventListener('click', function(){
-  rows = rowsFromMeta(); renderRows();
-});
 
 function moneyNum(s){
   if(s===null || s===undefined) return 0;
@@ -1714,118 +1560,6 @@ function fmtYuan(x){ return Math.round(x).toLocaleString('zh-CN'); }
   };
 })();
 
-var lastResult = null;
-
-document.getElementById('btn-calc').addEventListener('click', function(){
-  var meta = getMeta();
-  var total = moneyNum(document.getElementById('in-total').value);
-  var eqNow = rows.reduce(function(a,r){ return a + moneyNum(r.cur); },0);
-  document.getElementById('in-eq').value = moneyFmt(eqNow);
-  var Tf = Math.max(1, parseFloat(document.getElementById('in-t').value) || meta.T);
-  var capInput = moneyNum(document.getElementById('in-cap').value);
-  var poolInput = moneyNum(document.getElementById('in-pool').value);
-  var growthNow = moneyNum(document.getElementById('in-growth').value);
-  var drops = meta.drops;
-
-  var Etarget = total * meta.eqMid/100;
-  var gap = Etarget - eqNow;
-  var alerts = [];
-
-  /* 逐标的：自身缺口 ÷ 自身剩余建仓月 × 3 × 估值系数 */
-  var info = rows.map(function(r){
-    var lv = LEVELS.filter(function(l){ return l.v===normLv(r.lvl); })[0] || LEVELS[2];
-    var p = parseFloat(r.p)||0;
-    var pledge = Etarget*p/100;
-    var cur = moneyNum(r.cur);
-    var g = Math.max(0, pledge - cur);
-    var bi = buildInfo(r.code, {T:Tf});
-    var R = bi.started ? bi.remain : Tf;
-    var q = R > 0.05 ? g/R*3*lv.c : 0;
-    if(q > g) q = g;
-    return {r:r, lv:lv, p:p, pledge:pledge, cur:cur, gap:g, bi:bi, R:R, q:Math.max(0,q)};
-  });
-  var Q = info.reduce(function(a,x){ return a+x.q; },0);
-
-  /* 人工月度上限 */
-  if(capInput>0 && Q/3 > capInput){
-    var k = capInput*3/Q;
-    info.forEach(function(x){ x.q *= k; });
-    alerts.push({t:'warn', m:'逐标的合计月度金额为 '+fmtYuan(Q/3)+' 元，已按你设置的人工上限压缩到 '+fmtYuan(capInput)+' 元。'});
-    Q = capInput*3;
-  }
-  /* 定投池资金约束 */
-  if(poolInput>0 && Q > poolInput){
-    var k2 = poolInput/Q;
-    info.forEach(function(x){ x.q *= k2; });
-    alerts.push({t:'warn', m:'本季合计 '+fmtYuan(Q)+' 元超过定投池可用资金 '+fmtYuan(poolInput)+' 元，已按可用资金同比例压缩。'});
-    Q = poolInput;
-  }
-  if(gap<=0) alerts.push({t:'warn', m:'当前权益市值已不低于目标市值（'+fmtYuan(Etarget)+' 元），本季不再补缺口，仅按估值执行止盈。'});
-
-  /* 成长板块硬顶 */
-  var gCapTotal = total * meta.growthCap/100;
-  var gAllocOnly = info.reduce(function(a,x){ return a+(x.r.growth?x.q:0); },0);
-  var gRoom = Math.max(0, gCapTotal - growthNow);
-  var growthClipped = false;
-  if(gAllocOnly > gRoom && gAllocOnly > 0){
-    var f = gRoom/gAllocOnly;
-    info.forEach(function(x){ if(x.r.growth) x.q *= f; });
-    Q = info.reduce(function(a,x){ return a+x.q; },0);
-    growthClipped = true;
-    alerts.push({t:'warn', m:'成长板块合计受总资产 '+meta.growthCap+'% 硬顶限制，本期成长类买入已按比例压缩。'});
-  }
-  if(Q<=0) alerts.push({t:'warn', m:'按当前估值与建仓进度，本季无需新增买入（偏高/高估或各标的建仓已完成）。'});
-
-  /* 输出 */
-  document.getElementById('o-target').innerHTML = fmtYuan(Etarget) + '<small>元</small>';
-  document.getElementById('o-gap').innerHTML = (gap>0?fmtYuan(gap):'0') + '<small>元</small>';
-  document.getElementById('o-bm').innerHTML = fmtYuan(Q/3) + '<small>元</small>';
-  document.getElementById('o-sq').innerHTML = fmtYuan(Q) + '<small>元</small>';
-
-  var outBody = document.querySelector('#tbl-out tbody');
-  outBody.innerHTML = '';
-  info.forEach(function(x){
-    var note = [];
-    if(x.lv.c === 0) note.push('停止定投');
-    if(!x.bi.started) note.push('建仓未启动');
-    else if(x.bi.remain <= 0.05) note.push('建仓已完成');
-    if(x.lv.c > 0 && x.R > 0.05 && x.q <= 0) note.push('已达目标');
-    if(x.r.growth && growthClipped) note.push('成长合计受 '+meta.growthCap+'% 硬顶压缩');
-    var tr = document.createElement('tr');
-    tr.innerHTML =
-      '<td>'+esc(x.r.name)+'</td>'+
-      '<td class="num">'+x.p.toFixed(0)+'%</td>'+
-      '<td><span class="tag '+(x.lv.c===0?(x.lv.v==='over'?'red':'amber'):(x.lv.v==='deep'?'blue':x.lv.v==='low'?'dgreen':x.lv.v==='normalLow'?'lgreen':'gray'))+'">'+x.lv.t+'</span></td>'+
-      '<td class="num">'+x.lv.c.toFixed(1)+'</td>'+
-      '<td class="num">'+(x.R>0?x.R.toFixed(1):'0')+'</td>'+
-      '<td class="num">'+(x.q>0?fmtYuan(x.q):'—')+'</td>'+
-      '<td class="num"><b>'+(x.q>0?fmtYuan(x.q/drops):'—')+'</b></td>'+
-      '<td><small>'+(note.join('；')||'—')+'</small></td>';
-    outBody.appendChild(tr);
-  });
-  var trSum = document.createElement('tr');
-  trSum.style.background = '#f7f9fc';
-  trSum.innerHTML = '<td><b>合计</b></td><td class="num">'+
-    rows.reduce(function(a,r){return a+(parseFloat(r.p)||0);},0).toFixed(0)+'%</td><td></td><td></td><td></td>'+
-    '<td class="num"><b>'+fmtYuan(Q)+'</b></td><td class="num"><b>'+fmtYuan(Q/drops)+'</b></td><td><small>每' + (meta.cadence==='monthly' ? '月' : '双周') + '合计</small></td>';
-  outBody.appendChild(trSum);
-
-  if(eqNow > 0 && total > 0){
-    var ratio = eqNow/total*100;
-    if(ratio > meta.eqHigh) alerts.push({t:'warn', m:'当前权益占比 ' + ratio.toFixed(1) + '%，高于 '+meta.eqHigh+'% 上限，应优先通过高估止盈把比例压回区间，而不是暂停定投。'});
-    else if(ratio < meta.eqLow && ratio > 0) alerts.push({t:'ok', m:'当前权益占比 ' + ratio.toFixed(1) + '%，低于 '+meta.eqLow+'% 下限，属于建仓阶段正常状态，按定投节奏逐步补齐即可。'});
-  }
-
-  var alertsEl = document.getElementById('alerts');
-  alertsEl.innerHTML = alerts.map(function(a){
-    return '<div class="note '+(a.t==='warn'?'warn':(a.t==='ok'?'ok':''))+'">'+a.m+'</div>';
-  }).join('');
-  if(!alerts.length){
-    alertsEl.innerHTML = '<div class="note ok">参数校验通过，本季度按上表执行双周扣款，季度内不再调整。</div>';
-  }
-
-  lastResult = {total:total, eq:eqNow, budget:Q, note:'季度评估：权益 '+fmtYuan(eqNow)+' 元 / 总资产 '+fmtYuan(total)+' 元'};
-});
 
 /* ============ 档位与标的清单（共享） ============ */
 var LEVEL_MAP = {
@@ -2060,15 +1794,15 @@ function renderWizard(){
           '<td><select data-wv="'+f.code+'">'+opts+'</select></td>'+
           '<td class="num">'+m.coef+'</td>'+
           '<td><span class="tag '+m.tag+'">'+m.action+'</span></td>'+
-          '<td class="num"><input type="text" inputmode="numeric" class="money" data-wcur="'+f.code+'" value="'+moneyFmt(cur)+'" style="width:150px;text-align:right"></td></tr>';
+          '<td class="num"><input type="text" inputmode="numeric" class="money" data-wcur="'+f.code+'" value="'+moneyFmt(cur)+'" style="text-align:right"></td></tr>';
       }).join('');
       var fixedRows =
         '<tr class="fixedrow"><td>南方中债 0-2 年国开行债券指数 A（利率债）<br><small>009615 · 费率 0.15% + 0.05%</small></td>'+
         '<td><span class="na">不参与估值</span></td><td class="num">—</td><td><span class="tag gray">固收底仓</span></td>'+
-        '<td class="num"><input type="text" inputmode="numeric" class="money" data-wcur="009615" value="'+moneyFmt((wz.cur&&wz.cur['009615'])||'')+'" style="width:150px;text-align:right"></td></tr>'+
+        '<td class="num"><input type="text" inputmode="numeric" class="money" data-wcur="009615" value="'+moneyFmt((wz.cur&&wz.cur['009615'])||'')+'" style="text-align:right"></td></tr>'+
         '<tr class="fixedrow"><td>货币基金（生活费池 / 定投池备用现金）<br><small>不固定代码，平台选头部规模大、赎回顺畅品种</small></td>'+
         '<td><span class="na">不参与估值</span></td><td class="num">—</td><td><span class="tag gray">现金池</span></td>'+
-        '<td class="num"><input type="text" inputmode="numeric" class="money" data-wcur="CASH" value="'+moneyFmt((wz.cur&&wz.cur['CASH'])||'')+'" style="width:150px;text-align:right"></td></tr>';
+        '<td class="num"><input type="text" inputmode="numeric" class="money" data-wcur="CASH" value="'+moneyFmt((wz.cur&&wz.cur['CASH'])||'')+'" style="text-align:right"></td></tr>';
       body =
         '<div class="tw"><table><thead><tr><th>标的</th><th style="width:20%">估值档位</th><th style="width:9%">系数</th><th style="width:20%">动作</th><th class="num" style="width:15%">当前市值（元）</th></tr></thead><tbody>'+
         equityRows + fixedRows + '</tbody></table></div>'+
@@ -2109,7 +1843,7 @@ function renderWizard(){
           '<div class="note">测算链路（逐标的独立计时）：该标的目标市值 = 总资产 '+fmtYuan(plan.total)+' × 权益中枢 '+meta3.eqMid+'% × 目标占比；标的缺口 = 目标市值 − 当前市值；季度额度 = 标的缺口 ÷ <b>该标的剩余建仓月份</b> × 3 × 估值系数，且不超过该标的缺口本身。各标的建仓起始日由估值自动触发，周期默认 '+meta3.T+' 个月，可逐只单独设定。</div>'+
           '<div class="tw"><table><thead><tr><th>标的</th><th style="width:15%">建仓进度</th><th class="num" style="width:7%">系数</th><th class="num" style="width:12%">标的缺口</th><th class="num" style="width:12%">本季额度</th><th class="num" style="width:12%">每期扣款</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div>'+
           plan.alerts.map(function(a){ return '<div class="note warn">'+a+'</div>'; }).join('')+
-          '<div class="note">金额由规则自动测算，季度内不再重算；如需独立试算，可另开「定投计算器」。</div>';
+          '<div class="note">金额由规则自动测算，季度内不再重算。</div>';
       }
     } else if(st.k==='q4'){
       body = '<div class="note" id="wz-q4-status">'+q4Status(wz)+'</div>';
@@ -2666,18 +2400,6 @@ document.getElementById('btn-clear').addEventListener('click', function(){
   if(confirm('确定清空全部评估记录？此操作不可撤销。')){ persistRecs([]); renderRecs(); }
 });
 document.getElementById('btn-export').addEventListener('click', function(){ exportLongCsv(); });
-document.getElementById('btn-save').addEventListener('click', function(){
-  if(!lastResult){ alert('请先点击「开始计算」'); return; }
-  var arr = getRecs();
-  arr.push({
-    date: new Date().toISOString().slice(0,10),
-    total: lastResult.total, eq: lastResult.eq,
-    pool: '', budget: Math.round(lastResult.budget*100)/100,
-    note: lastResult.note
-  });
-  persistRecs(arr); renderRecs();
-  alert('已保存到评估记录');
-});
 
 /* ============ 收益复盘 ============ */
 function qLabel(dateStr){
@@ -3326,7 +3048,6 @@ document.getElementById('wz-reset').addEventListener('click', function(){
 });
 
 /* ============ 初始化 ============ */
-renderRows();
 renderTickers();
 renderWizard();
 renderModeUI();
