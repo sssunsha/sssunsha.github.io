@@ -1678,7 +1678,7 @@ var WIZ_STEPS = [
   {k:'q6', title:'确认与备注', desc:'核对本季操作，写下需要观察的事项。'}
 ];
 function wizardDefault(){
-  return {date:new Date().toISOString().slice(0,10), pool:'', poolPool:'', vals:{}, cur:{}, bond:'', cash:'', budget:'', biweekly:'', total:'', eq:'', note:'', done:{}, sellConfirm:{}, q4check:{}};
+  return {date:new Date().toISOString().slice(0,10), pool:'', poolPool:'', vals:{}, cur:{}, bond:'', cash:'', budget:'', biweekly:'', total:'', eq:'', note:'', done:{}, sellConfirm:{}, q4check:{}, topups:[], topupDraft:null};
 }
 function deriveBalance(wz){
   var eq = 0;
@@ -1688,6 +1688,111 @@ function deriveBalance(wz){
   return {eq:eq, bond:bond, cash:cash, total:eq+bond+cash};
 }
 function wzState(){ return store(WIZ_KEY) || wizardDefault(); }
+
+/* ============ 生活费池补充（多来源组合） ============ */
+function topupAvail(wz){
+  var meta = getMeta();
+  var bal = deriveBalance(wz);
+  var pool = moneyNum(wz.pool);
+  var safe = (meta.livingMonthly||0) * (meta.safeMonths||0);
+  var high = (meta.livingMonthly||0) * (meta.highSafeMonths||0);
+  return {meta:meta, bal:bal, pool:pool, safe:safe, high:high,
+    gapSafe:Math.max(0, safe-pool), gapHigh:Math.max(0, high-pool)};
+}
+function topupDraft(wz){
+  var d = wz.topupDraft || {};
+  return {target:d.target||'high', useCash:d.useCash!==false, useBond:!!d.useBond,
+    cash:moneyNum(d.cash), bond:moneyNum(d.bond)};
+}
+function topupGap(wz, avail){
+  var d = topupDraft(wz);
+  return d.target==='safe' ? avail.gapSafe : avail.gapHigh;
+}
+function topupAlloc(wz, avail){
+  var d = topupDraft(wz);
+  var cashOut = d.useCash ? Math.min(d.cash, avail.bal.cash) : 0;
+  var bondOut = d.useBond ? Math.min(d.bond, avail.bal.bond) : 0;
+  return {cashOut:cashOut, bondOut:bondOut, total:cashOut+bondOut};
+}
+function refreshTopupSummary(wz){
+  var box = document.getElementById('tp-summary'); if(!box) return;
+  var avail = topupAvail(wz), d = topupDraft(wz), alloc = topupAlloc(wz, avail), gap = topupGap(wz, avail);
+  if(avail.pool >= avail.high){ box.innerHTML = '<span class="tag green">充足</span> 生活费池已达高安全线，无需补充。'; return; }
+  if(alloc.total <= 0){ box.innerHTML = '请勾选资金来源并填写本次转出金额。'; return; }
+  var over = [];
+  if(d.useCash && d.cash > avail.bal.cash) over.push('货币基金可用不足');
+  if(d.useBond && d.bond > avail.bal.bond) over.push('利率债可用不足');
+  if(alloc.total < gap){ box.innerHTML = '<span class="tag amber">部分补足</span> 已分配 '+fmtYuan(alloc.total)+' 元，缺口 '+fmtYuan(gap)+' 元，尚差 '+fmtYuan(gap-alloc.total)+' 元。'+(over.length?'（'+over.join('、')+'，已按可用市值截断）':''); }
+  else if(alloc.total > gap){ box.innerHTML = '<span class="tag red">超额</span> 已分配 '+fmtYuan(alloc.total)+' 元，超过缺口 '+fmtYuan(alloc.total-gap)+' 元，可减少来源金额。'; }
+  else { box.innerHTML = '<span class="tag green">已对齐</span> 已补齐缺口 '+fmtYuan(gap)+' 元。'; }
+}
+function autoFillTopup(){
+  var wz = wzState(), avail = topupAvail(wz), gap = topupGap(wz, avail);
+  if(gap <= 0) return;
+  var cash = Math.min(gap, avail.bal.cash);
+  var rest = Math.max(0, gap - cash);
+  var bond = Math.min(rest, avail.bal.bond);
+  wz.topupDraft = {target:(wz.topupDraft&&wz.topupDraft.target)||'high', useCash:cash>0, useBond:bond>0, cash:cash, bond:bond};
+  storeSet(WIZ_KEY, wz); renderWizard();
+}
+function applyTopup(){
+  var wz = wzState(), avail = topupAvail(wz), alloc = topupAlloc(wz, avail), gap = topupGap(wz, avail), d = topupDraft(wz);
+  if(alloc.total <= 0){ alert('请先勾选来源并填写转出金额。'); return; }
+  if(alloc.total < gap && !confirm('尚未补足缺口（尚差 '+fmtYuan(gap-alloc.total)+' 元）。是否仍确认只补一部分？')) return;
+  var cashOut = alloc.cashOut, bondOut = alloc.bondOut;
+  wz.cur = wz.cur || {};
+  wz.cur['CASH'] = moneyFmt(avail.bal.cash - cashOut);
+  wz.cur['009615'] = moneyFmt(avail.bal.bond - bondOut);
+  wz.pool = moneyFmt(avail.pool + alloc.total);
+  wz.topups = wz.topups || [];
+  wz.topups.push({date:wz.date||new Date().toISOString().slice(0,10), target:d.target, total:Math.round(alloc.total*100)/100, cash:Math.round(cashOut*100)/100, bond:Math.round(bondOut*100)/100});
+  delete wz.topupDraft;
+  storeSet(WIZ_KEY, wz); renderWizard();
+  alert('已补充生活费池 '+fmtYuan(alloc.total)+' 元（货基 '+fmtYuan(cashOut)+'，债券 '+fmtYuan(bondOut)+'）。');
+}
+function renderTopupPanel(wz){
+  var avail = topupAvail(wz);
+  var d = topupDraft(wz);
+  if(!(avail.meta.livingMonthly>0)){
+    return '<div class="note">请先在「设置和说明」填写每月固定生活费与安全月数，再使用补充生活费池功能。</div>';
+  }
+  var gap = d.target==='safe' ? avail.gapSafe : avail.gapHigh;
+  var noNeed = avail.pool >= avail.high;
+  var hist = (wz.topups||[]).slice().reverse().slice(0,5).map(function(t,i){
+    var src = (t.cash>0?'货基 '+fmtYuan(t.cash)+' 元':'') + (t.bond>0?(t.cash>0?'＋':'')+'债券 '+fmtYuan(t.bond)+' 元':'');
+    return '<div class="note" style="margin-top:6px">'+esc(t.date||'—')+' 补充 <b>'+fmtYuan(t.total)+'</b> 元（'+src+'）</div>';
+  }).join('');
+  return ''+
+  '<div class="card" style="margin-top:12px;border-color:var(--line,#e6e9ee)">'+
+    '<h2>补充生活费池</h2>'+
+    '<p class="sub">从货币基金 / 利率债组合划转至生活费池，总资产不变，仅调整各桶余额。默认不卖出权益；低估区间不被动赎回权益。</p>'+
+    '<div class="io">'+
+      '<div><label class="f">补足目标</label>'+
+        '<label style="display:block;margin:4px 0"><input type="radio" name="tp-target" data-tp-target="high" '+(d.target==='high'?'checked':'')+'> 补到高安全线（'+avail.meta.highSafeMonths+' 个月 · '+fmtYuan(avail.high)+' 元）</label>'+
+        '<label style="display:block"><input type="radio" name="tp-target" data-tp-target="safe" '+(d.target==='safe'?'checked':'')+'> 只补到安全底线（'+avail.meta.safeMonths+' 个月 · '+fmtYuan(avail.safe)+' 元）</label>'+
+      '</div>'+
+    '</div>'+
+    '<div class="tw" style="margin-top:10px"><table>'+
+      '<thead><tr><th style="width:8%">启用</th><th>资金来源</th><th class="num" style="width:22%">当前可用（元）</th><th class="num" style="width:22%">本次转出（元）</th></tr></thead>'+
+      '<tbody>'+
+        '<tr><td><input type="checkbox" data-tp-use="cash" '+(d.useCash?'checked':'')+'></td>'+
+          '<td>货币基金（现金池）</td>'+
+          '<td class="num">'+fmtYuan(avail.bal.cash)+'</td>'+
+          '<td class="num"><input type="text" inputmode="numeric" class="money" data-tp-amt="cash" value="'+moneyFmt(d.cash)+'" style="text-align:right"></td></tr>'+
+        '<tr><td><input type="checkbox" data-tp-use="bond" '+(d.useBond?'checked':'')+'></td>'+
+          '<td>利率债基金（国开债 009615）</td>'+
+          '<td class="num">'+fmtYuan(avail.bal.bond)+'</td>'+
+          '<td class="num"><input type="text" inputmode="numeric" class="money" data-tp-amt="bond" value="'+moneyFmt(d.bond)+'" style="text-align:right"></td></tr>'+
+      '</tbody></table></div>'+
+    '<div class="note" id="tp-summary" style="margin-top:10px"></div>'+
+    '<div class="rowbtns">'+
+      '<button class="btn ghost sm" type="button" data-tp-auto>一键按优先级填充</button>'+
+      '<button class="btn sm" type="button" data-tp-confirm>确认补充</button>'+
+    '</div>'+
+    '<div class="note" style="margin-top:8px">债券赎回存在净值波动与到账延迟；急用钱时优先用货币基金。</div>'+
+    hist+
+  '</div>';
+}
 
 function metaWeight(code){
   var w = getMeta().weights.find(function(x){ return x.code===code; });
@@ -1780,7 +1885,8 @@ function renderWizard(){
         '<div class="io">'+
         '<div><label class="f">生活费池余额（元）</label><input type="text" inputmode="numeric" class="money" data-w="pool" value="'+moneyFmt(wz.pool)+'"></div>'+
         '</div>'+
-        '<div class="note" id="wz-q1-status">'+q1Status(wz)+'</div>';
+        '<div class="note" id="wz-q1-status">'+q1Status(wz)+'</div>'+
+        renderTopupPanel(wz);
     } else if(st.k==='q2'){
       var funds = tickerFunds();
       var equityRows = funds.map(function(f){
@@ -1932,6 +2038,34 @@ function renderWizard(){
       refreshStatus();
     });
   });
+  // 生活费池补充面板
+  box.querySelectorAll('[data-tp-target]').forEach(function(r){
+    r.addEventListener('change', function(){
+      var w = wzState(); w.topupDraft = w.topupDraft||{}; w.topupDraft.target = r.dataset.tpTarget;
+      storeSet(WIZ_KEY, w); refreshTopupSummary(w);
+    });
+  });
+  box.querySelectorAll('[data-tp-use]').forEach(function(cb){
+    cb.addEventListener('change', function(){
+      var w = wzState(); w.topupDraft = w.topupDraft||{};
+      var key = 'use'+cb.dataset.tpUse.charAt(0).toUpperCase()+cb.dataset.tpUse.slice(1);
+      w.topupDraft[key] = cb.checked;
+      storeSet(WIZ_KEY, w); refreshTopupSummary(w);
+    });
+  });
+  box.querySelectorAll('[data-tp-amt]').forEach(function(el){
+    el.addEventListener('input', function(){
+      var w = wzState(); w.topupDraft = w.topupDraft||{}; w.topupDraft[el.dataset.tpAmt] = el.value;
+      storeSet(WIZ_KEY, w); refreshTopupSummary(w);
+    });
+  });
+  box.querySelectorAll('[data-tp-auto]').forEach(function(b){
+    b.addEventListener('click', autoFillTopup);
+  });
+  box.querySelectorAll('[data-tp-confirm]').forEach(function(b){
+    b.addEventListener('click', applyTopup);
+  });
+  refreshTopupSummary(wz);
   storeSet(WIZ_KEY, wz);
   syncQ4Main();
   paintWizBar();
@@ -2150,6 +2284,10 @@ function buildReport(){
   L.push('  总资产：' + fmtYuan(sum.total) + ' 元｜权益 ' + fmtYuan(sum.eq) + ' 元｜利率债 ' + fmtYuan(sum.bond) + ' 元｜现金池 ' + fmtYuan(sum.cash) + ' 元' + (sum.total>0 ? '｜权益占比 ' + (sum.eq/sum.total*100).toFixed(1)+'%' : ''));
   L.push('  生活费池余额：' + (wz.pool?fmtYuan(moneyNum(wz.pool))+' 元':'未填') + '（' + (isNaN(mo)?'月数未折算':mo.toFixed(1)+' 个月') + '）');
   L.push('  ' + q1StatusText(wz));
+  (wz.topups||[]).forEach(function(t){
+    var src = (t.cash>0?'货基 '+fmtYuan(t.cash)+' 元':'') + (t.bond>0?(t.cash>0?'＋':'')+'债券 '+fmtYuan(t.bond)+' 元':'');
+    L.push('  补充生活费池：' + fmtYuan(t.total) + ' 元（' + src + '），' + (t.target==='safe'?'补至安全底线':'补至高安全线') + '。');
+  });
   L.push('');
   L.push('二、持仓快照');
   if(!sum.holdings.length){ L.push('  当前未持有权益标的。'); }
@@ -3024,6 +3162,7 @@ document.getElementById('wz-save').addEventListener('click', function(){
     sells: sum.sells,
     vals: wz.vals || {},
     sumSell: Math.round(sum.sumSell*100)/100,
+    topups: wz.topups || [],
     note: buildReport()
   });
   persistRecs(arr); renderRecs();
